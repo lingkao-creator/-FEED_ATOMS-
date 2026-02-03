@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+   <title>FEED_ATOMS 飲食順序模擬遊戲</title>
+   <style>
+       /* * 基礎設定與變數
+        * Main Color: #78bf22 (Green)
+        * Secondary: #FAA0BE (Pink)
+        * Accent: #d2672d (Dark Orange)
+        */
+       :root {
+           --primary-color: #78bf22;
+           --secondary-color: #FAA0BE;
+           --accent-color: #d2672d;
+           --bg-color: #f0f7e6;
+           --text-color: #333;
+           --card-shadow: 0 10px 25px rgba(120, 191, 34, 0.2);
+       }
+
+
+       * {
+           box-sizing: border-box;
+           margin: 0;
+           padding: 0;
+           font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+           -webkit-tap-highlight-color: transparent; /* 移除手機點擊高亮 */
+       }
+
+
+       body {
+           background-color: transparent;
+           color: var(--text-color);
+           display: flex;
+           justify-content: center;
+           align-items: center;
+           min-height: 100vh;
+           padding: 10px;
+           overflow: hidden; /* 防止遊戲中拖曳導致卷軸 */
+       }
+
+
+       .game-container {
+           background-color: #fff;
+           width: 100%;
+           max-width: 480px;
+           height: 95vh; /* 確保在 iframe 中高度適中 */
+           max-height: 800px;
+           border-radius: 20px;
+           box-shadow: var(--card-shadow);
+           padding: 20px;
+           text-align: center;
+           position: relative;
+           display: flex;
+           flex-direction: column;
+           border-top: 8px solid var(--primary-color);
+       }
+
+
+       /* Logo 區域 */
+       .logo-area {
+           margin-bottom: 10px;
+       }
+       .logo-area img {
+           max-height: 35px;
+           width: auto;
+       }
+
+
+       /* 標題樣式 */
+       .game-title {
+           font-size: 1.4rem;
+           font-weight: 700;
+           color: var(--accent-color);
+           margin-bottom: 5px;
+       }
+       .game-subtitle {
+           font-size: 0.9rem;
+           color: #666;
+           margin-bottom: 15px;
+       }
+
+
+       /* 遊戲主區域 */
+       .game-area {
+           flex: 1;
+           display: flex;
+           flex-direction: column;
+           justify-content: space-between;
+           align-items: center;
+           position: relative;
+       }
+
+
+       /* 盤子 (目標區) */
+       .plate-container {
+           width: 240px;
+           height: 240px;
+           border-radius: 50%;
+           background: radial-gradient(circle at 30% 30%, #fff, #f0f0f0);
+           border: 4px solid #ddd;
+           box-shadow: inset 0 0 20px rgba(0,0,0,0.05), 0 10px 20px rgba(0,0,0,0.1);
+           display: flex;
+           justify-content: center;
+           align-items: center;
+           margin-bottom: 20px;
+           position: relative;
+           transition: transform 0.3s, border-color 0.3s;
+       }
+
+
+       .plate-container.highlight {
+           border-color: var(--primary-color);
+           transform: scale(1.05);
+           box-shadow: 0 0 25px rgba(120, 191, 34, 0.4);
+       }
+
+
+       .plate-label {
+           position: absolute;
+           color: #ccc;
+           font-weight: bold;
+           font-size: 1rem;
+           pointer-events: none;
+       }
+
+
+       /* 食物區 (來源區) */
+       .food-shelf {
+           width: 100%;
+           background-color: #fafafa;
+           border-radius: 15px;
+           padding: 15px;
+           display: flex;
+           justify-content: space-around;
+           align-items: center;
+           min-height: 100px;
+           border: 2px dashed #eee;
+       }
+
+
+       /* 食物卡片 */
+       .food-item {
+           width: 80px;
+           height: 80px;
+           background: white;
+           border-radius: 12px;
+           box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+           display: flex;
+           flex-direction: column;
+           justify-content: center;
+           align-items: center;
+           cursor: grab;
+           user-select: none;
+           touch-action: none; /* 重要：防止手機觸控時滾動頁面 */
+           transition: transform 0.2s, box-shadow 0.2s;
+           position: relative;
+           z-index: 10;
+       }
+
+
+       .food-item:active {
+           cursor: grabbing;
+           transform: scale(1.1);
+           box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+       }
+
+
+       .food-emoji {
+           font-size: 2.5rem;
+           line-height: 1;
+       }
+
+
+       .food-name {
+           font-size: 0.8rem;
+           margin-top: 5px;
+           color: #555;
+           font-weight: bold;
+       }
+
+
+       /* 放置在盤子裡的食物樣式 */
+       .food-on-plate {
+           position: absolute;
+           width: 60px;
+           height: 60px;
+           font-size: 2rem;
+           display: flex;
+           justify-content: center;
+           align-items: center;
+           animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+       }
+
+
+       /* 提示氣泡 */
+       .toast {
+           position: absolute;
+           top: 40%;
+           left: 50%;
+           transform: translate(-50%, -50%);
+           background-color: rgba(0,0,0,0.8);
+           color: white;
+           padding: 10px 20px;
+           border-radius: 30px;
+           font-size: 0.9rem;
+           opacity: 0;
+           pointer-events: none;
+           transition: opacity 0.3s;
+           z-index: 100;
+           white-space: nowrap;
+       }
+      
+       .toast.success { background-color: var(--primary-color); }
+       .toast.error { background-color: var(--accent-color); }
+
+
+       /* 進度條 */
+       .progress-bar {
+           width: 100%;
+           height: 8px;
+           background-color: #eee;
+           border-radius: 4px;
+           margin-top: 10px;
+           overflow: hidden;
+       }
+       .progress-fill {
+           height: 100%;
+           width: 0%;
+           background-color: var(--primary-color);
+           transition: width 0.5s ease;
+       }
+
+
+       /* 成功畫面 */
+       .success-overlay {
+           position: absolute;
+           top: 0;
+           left: 0;
+           width: 100%;
+           height: 100%;
+           background-color: rgba(255,255,255,0.95);
+           z-index: 200;
+           display: none;
+           flex-direction: column;
+           justify-content: center;
+           align-items: center;
+           border-radius: 20px;
+       }
+
+
+       .success-title {
+           font-size: 1.8rem;
+           color: var(--primary-color);
+           font-weight: bold;
+           margin-bottom: 10px;
+           animation: slideUp 0.5s ease;
+       }
+
+
+       .success-msg {
+           font-size: 1rem;
+           color: #555;
+           margin-bottom: 20px;
+           animation: slideUp 0.6s ease;
+       }
+
+
+       .btn-restart {
+           padding: 10px 30px;
+           background-color: var(--accent-color);
+           color: white;
+           border: none;
+           border-radius: 50px;
+           font-size: 1rem;
+           font-weight: bold;
+           cursor: pointer;
+           box-shadow: 0 5px 15px rgba(210, 103, 45, 0.3);
+           animation: slideUp 0.7s ease;
+       }
+
+
+       /* 動畫 */
+       @keyframes popIn {
+           0% { transform: scale(0); opacity: 0; }
+           100% { transform: scale(1); opacity: 1; }
+       }
+
+
+       @keyframes shake {
+           0%, 100% { transform: translateX(0); }
+           25% { transform: translateX(-10px); }
+           75% { transform: translateX(10px); }
+       }
+
+
+       @keyframes slideUp {
+           from { transform: translateY(20px); opacity: 0; }
+           to { transform: translateY(0); opacity: 1; }
+       }
+
+
+       .shake-element {
+           animation: shake 0.4s ease-in-out;
+       }
+
+
+       /* 頁尾 */
+       .footer {
+           margin-top: 15px;
+           font-size: 0.75rem;
+           color: #999;
+           border-top: 1px solid #eee;
+           padding-top: 10px;
+       }
+       .footer a {
+           color: var(--accent-color);
+           text-decoration: none;
+           font-weight: bold;
+       }
+
+
+       /* 手機版優化 */
+       @media (max-width: 360px) {
+           .plate-container { width: 200px; height: 200px; }
+           .food-item { width: 70px; height: 70px; }
+           .food-emoji { font-size: 2rem; }
+       }
+   </style>
+</head>
+<body>
+
+
+<div class="game-container">
+   <div class="logo-area">
+       <a href="https://edh.tw/" target="_blank">
+           <img src="https://media-edh-cdn.h2u.io/image/article/default/w7cymNTKDuTpRSVpyfmx45eU8lr1lbxuGYWpBCO3.png" alt="早安健康 Logo">
+       </a>
+   </div>
+
+
+   <div class="game-title">FEED_ATOMS 順序挑戰</div>
+   <div class="game-subtitle">請將食物依照「正確順序」拖曳到盤中</div>
+
+
+   <!-- 遊戲提示與進度 -->
+   <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+  
+   <div class="game-area">
+       <!-- 提示氣泡 -->
+       <div class="toast" id="toast"></div>
+
+
+       <!-- 盤子 -->
+       <div class="plate-container" id="plate">
+           <div class="plate-label" id="plateLabel">拖曳第一道菜...</div>
+       </div>
+
+
+       <!-- 食物區 -->
+       <div class="food-shelf" id="foodShelf">
+           <!-- 食物將由 JS 動態生成 -->
+       </div>
+   </div>
+
+
+   <div class="footer">
+       此工具由 <a href="https://edh.tw/" target="_blank">早安健康內容部</a> 開發
+   </div>
+
+
+   <!-- 成功畫面 -->
+   <div class="success-overlay" id="successOverlay">
+       <canvas id="fireworksCanvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></canvas>
+       <div style="font-size: 4rem; margin-bottom: 10px;">🏆</div>
+       <div class="success-title">挑戰成功！</div>
+       <div class="success-msg">你掌握了「先菜、後肉、再澱粉」的穩糖秘訣！</div>
+       <button class="btn-restart" onclick="initGame()">再玩一次</button>
+   </div>
+</div>
+
+
+<script>
+   // 遊戲資料
+   const foodData = [
+       { id: 'veggie', name: '蔬菜', icon: '🥦', type: 1, hint: '正確！膳食纖維能形成柵欄，減緩吸收。' },
+       { id: 'protein', name: '豆魚蛋肉', icon: '🍗', type: 2, hint: '很好！蛋白質增加飽足感。' },
+       { id: 'carb', name: '澱粉', icon: '🍚', type: 3, hint: '完美！最後吃醣類，血糖波動最小。' }
+   ];
+
+
+   let currentStep = 1; // 1: 蔬菜, 2: 蛋白質, 3: 澱粉
+  
+   // DOM 元素
+   const plate = document.getElementById('plate');
+   const foodShelf = document.getElementById('foodShelf');
+   const plateLabel = document.getElementById('plateLabel');
+   const toast = document.getElementById('toast');
+   const progressBar = document.getElementById('progress');
+   const successOverlay = document.getElementById('successOverlay');
+
+
+   // 初始化遊戲
+   function initGame() {
+       currentStep = 1;
+       foodShelf.innerHTML = '';
+       plate.innerHTML = '<div class="plate-label" id="plateLabel">拖曳第一道菜...</div>';
+       progressBar.style.width = '0%';
+       successOverlay.style.display = 'none';
+      
+       // 隨機打亂食物順序
+       const shuffledFoods = [...foodData].sort(() => Math.random() - 0.5);
+
+
+       shuffledFoods.forEach(food => {
+           const el = document.createElement('div');
+           el.className = 'food-item';
+           el.dataset.type = food.type;
+           el.dataset.name = food.name;
+           el.dataset.hint = food.hint;
+           el.innerHTML = `<div class="food-emoji">${food.icon}</div><div class="food-name">${food.name}</div>`;
+          
+           // 加入觸控與滑鼠事件
+           addDragEvents(el);
+           foodShelf.appendChild(el);
+       });
+   }
+
+
+   // 拖曳邏輯
+   let activeItem = null;
+   let initialX = 0;
+   let initialY = 0;
+   let currentX = 0;
+   let currentY = 0;
+   let xOffset = 0;
+   let yOffset = 0;
+
+
+   function addDragEvents(item) {
+       // Touch Events
+       item.addEventListener('touchstart', dragStart, {passive: false});
+       item.addEventListener('touchend', dragEnd, {passive: false});
+       item.addEventListener('touchmove', drag, {passive: false});
+
+
+       // Mouse Events
+       item.addEventListener('mousedown', dragStart, {passive: false});
+       item.addEventListener('mouseup', dragEnd, {passive: false});
+       item.addEventListener('mousemove', drag, {passive: false});
+   }
+
+
+   function dragStart(e) {
+       if (e.type === 'touchstart') {
+           initialX = e.touches[0].clientX - xOffset;
+           initialY = e.touches[0].clientY - yOffset;
+       } else {
+           initialX = e.clientX - xOffset;
+           initialY = e.clientY - yOffset;
+       }
+
+
+       if (e.target.closest('.food-item')) {
+           activeItem = e.target.closest('.food-item');
+          
+           // 視覺回饋：放大
+           activeItem.style.zIndex = 100;
+           plate.classList.add('highlight');
+       }
+   }
+
+
+   function dragEnd(e) {
+       if (!activeItem) return;
+
+
+       initialX = currentX;
+       initialY = currentY;
+
+
+       // 檢查是否放置在盤子區域內
+       const plateRect = plate.getBoundingClientRect();
+       const itemRect = activeItem.getBoundingClientRect();
+      
+       // 簡單的重疊檢測
+       const isOverlapping = !(itemRect.right < plateRect.left ||
+                              itemRect.left > plateRect.right ||
+                              itemRect.bottom < plateRect.top ||
+                              itemRect.top > plateRect.bottom);
+
+
+       if (isOverlapping) {
+           checkOrder(activeItem);
+       } else {
+           resetItemPosition(activeItem);
+       }
+
+
+       activeItem.style.zIndex = 10;
+       plate.classList.remove('highlight');
+       activeItem = null;
+       xOffset = 0;
+       yOffset = 0;
+   }
+
+
+   function drag(e) {
+       if (activeItem) {
+           e.preventDefault();
+      
+           if (e.type === 'touchmove') {
+               currentX = e.touches[0].clientX - initialX;
+               currentY = e.touches[0].clientY - initialY;
+           } else {
+               currentX = e.clientX - initialX;
+               currentY = e.clientY - initialY;
+           }
+
+
+           xOffset = currentX;
+           yOffset = currentY;
+
+
+           setTranslate(currentX, currentY, activeItem);
+       }
+   }
+
+
+   function setTranslate(xPos, yPos, el) {
+       el.style.transform = `translate3d(${xPos}px, ${yPos}px, 0) scale(1.1)`;
+   }
+
+
+   function resetItemPosition(el) {
+       el.style.transition = 'transform 0.3s ease';
+       el.style.transform = 'translate3d(0, 0, 0)';
+       setTimeout(() => {
+           el.style.transition = ''; // 移除 transition 以便下次拖曳
+       }, 300);
+   }
+
+
+   // 檢查順序邏輯
+   function checkOrder(item) {
+       const itemType = parseInt(item.dataset.type);
+       const itemHint = item.dataset.hint;
+
+
+       if (itemType === currentStep) {
+           // 正確！
+           showToast(itemHint, 'success');
+          
+           // 視覺效果：將食物放入盤子
+           const foodOnPlate = document.createElement('div');
+           foodOnPlate.className = 'food-on-plate';
+           foodOnPlate.innerHTML = item.querySelector('.food-emoji').innerHTML;
+          
+           // 隨機位置讓食物看起來自然一點
+           const randX = (Math.random() - 0.5) * 80;
+           const randY = (Math.random() - 0.5) * 80;
+           foodOnPlate.style.transform = `translate(${randX}px, ${randY}px)`;
+          
+           plate.appendChild(foodOnPlate);
+          
+           // 移除架子上的食物
+           item.remove();
+          
+           // 更新進度
+           progressBar.style.width = `${(currentStep / 3) * 100}%`;
+          
+           currentStep++;
+
+
+           // 更新盤子標籤
+           if (currentStep === 2) {
+               document.getElementById('plateLabel').innerText = "接著，增加飽足感...";
+           } else if (currentStep === 3) {
+               document.getElementById('plateLabel').innerText = "最後才是...";
+           } else {
+               document.getElementById('plateLabel').style.display = 'none';
+               setTimeout(showSuccess, 500);
+           }
+
+
+       } else {
+           // 錯誤！
+           let errorMsg = "順序不對喔！";
+           if (itemType === 3) errorMsg = "小心！空腹吃澱粉血糖會飆升！";
+           if (itemType === 2 && currentStep === 1) errorMsg = "建議先吃蔬菜墊胃喔！";
+
+
+           showToast(errorMsg, 'error');
+           resetItemPosition(item);
+          
+           // 震動盤子
+           plate.classList.add('shake-element');
+           setTimeout(() => plate.classList.remove('shake-element'), 500);
+          
+           // 手機震動回饋
+           if (navigator.vibrate) navigator.vibrate(200);
+       }
+   }
+
+
+   function showToast(msg, type) {
+       toast.innerText = msg;
+       toast.className = `toast ${type}`;
+       toast.style.opacity = 1;
+       setTimeout(() => {
+           toast.style.opacity = 0;
+       }, 2000);
+   }
+
+
+   function showSuccess() {
+       successOverlay.style.display = 'flex';
+       startFireworks();
+   }
+
+
+   // 簡單煙火效果 (Canvas)
+   function startFireworks() {
+       const c = document.getElementById("fireworksCanvas");
+       const ctx = c.getContext("2d");
+       let w, h;
+       let particles = [];
+
+
+       function resize() {
+           w = c.width = c.parentElement.clientWidth;
+           h = c.height = c.parentElement.clientHeight;
+       }
+      
+       function createFirework() {
+           const x = Math.random() * w;
+           const y = h;
+           const color = `hsl(${Math.random() * 360}, 100%, 50%)`;
+           for(let i=0; i<30; i++) {
+               particles.push({
+                   x: x, y: y,
+                   vx: (Math.random() - 0.5) * 10,
+                   vy: (Math.random() - 2) * 10 - 5,
+                   life: 100,
+                   color: color
+               });
+           }
+       }
+
+
+       function update() {
+           ctx.clearRect(0, 0, w, h);
+          
+           if (Math.random() < 0.05) createFirework();
+
+
+           particles.forEach((p, index) => {
+               p.x += p.vx;
+               p.y += p.vy;
+               p.vy += 0.2; // gravity
+               p.life--;
+              
+               ctx.fillStyle = p.color;
+               ctx.beginPath();
+               ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+               ctx.fill();
+
+
+               if (p.life <= 0) particles.splice(index, 1);
+           });
+
+
+           requestAnimationFrame(update);
+       }
+
+
+       window.addEventListener('resize', resize);
+       resize();
+       update();
+   }
+
+
+   // 啟動
+   initGame();
+
+
+</script>
+
+
+</body>
+</html>
+
